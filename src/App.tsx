@@ -7,8 +7,10 @@ import {
   BottomNav,
   Button,
   LoadingState,
+  PwaUpdateBanner,
   SegmentedControl,
   SessionExpiredBanner,
+  usePwaUpdate,
 } from '@yggdrasil-lab/ui';
 import { getBlockFrictionNotes } from './domain/cues';
 import { getAucklandWeekdayIndex } from './domain/schedule';
@@ -298,6 +300,7 @@ export const App: React.FC = () => {
   const cuesState = useKairosCues(schedule.targetDate);
   const modals = useCockpitModals(schedule, cuesState);
   const push = usePushNotifications();
+  const pwaUpdate = usePwaUpdate();
   const [initialTabs] = useState(resolveInitialTabs);
   const [desktopTab, setDesktopTab] = useState<DesktopWorkspaceTab>(initialTabs.desktop);
   const [mobileTab, setMobileTab] = useState<CockpitMobileTab>(initialTabs.mobile);
@@ -315,6 +318,13 @@ export const App: React.FC = () => {
       header={<CockpitHeader isRefreshing={schedule.isRefreshing || cuesState.isLoadingCues} push={push} onRefresh={handleRefresh} onAdd={modals.openAddCommitment} />}
       bottomNav={<BottomNav tabs={MOBILE_TABS} activeTab={mobileTab} onChangeTab={(id) => setMobileTab(id as CockpitMobileTab)} variant="brand" hideOnDesktop />}
     >
+      {pwaUpdate.needRefresh && (
+        <PwaUpdateBanner
+          onReload={() => void pwaUpdate.applyUpdate()}
+          onDismiss={pwaUpdate.dismissUpdate}
+          className="mb-4"
+        />
+      )}
       <CockpitStatusBanners state={schedule.state} mutationError={schedule.mutationError || cuesState.cueMutationError} pushError={push.error} onRefresh={handleRefresh} />
       {schedule.state.status === 'loading' && <LoadingState label="Resolving schedule..." variant="brand" />}
       {schedule.state.status === 'ready' && (

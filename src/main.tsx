@@ -1,27 +1,12 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { initGlobalErrorReporter } from '@yggdrasil-lab/ui';
+import { initGlobalErrorReporter, registerProductionServiceWorker } from '@yggdrasil-lab/ui';
 import '@yggdrasil-lab/ui/style.css';
 import './index.css';
 import { App } from './App';
 
 initGlobalErrorReporter();
-
-function registerPushServiceWorker(): void {
-  if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
-    return;
-  }
-  if (!import.meta.env.PROD) {
-    return;
-  }
-  window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-      // Push SW registration failure should not block cockpit rendering
-    });
-  });
-}
-
-registerPushServiceWorker();
+registerProductionServiceWorker({ isProd: import.meta.env.PROD });
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
