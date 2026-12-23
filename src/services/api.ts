@@ -1,4 +1,12 @@
-import { authFetch, isSessionExpiredError, SessionExpiredError } from '@yggdrasil-lab/ui';
+import {
+  ApiRoutingError,
+  assertApiResponse,
+  authFetch,
+  extractFastApiErrorDetail,
+  isApiRoutingError,
+  isSessionExpiredError,
+  SessionExpiredError,
+} from '@yggdrasil-lab/ui';
 import type {
   Commitment,
   CommitmentCreate,
@@ -25,52 +33,34 @@ import type {
   WeeklyReflection,
 } from '../domain/types';
 
-export { isSessionExpiredError, SessionExpiredError };
-
-export class ApiRoutingError extends Error {
-  readonly status: number;
-  readonly detail: string;
-
-  constructor(message: string, status: number, detail = '') {
-    super(message);
-    this.name = 'ApiRoutingError';
-    this.status = status;
-    this.detail = detail;
-    Object.setPrototypeOf(this, new.target.prototype);
-  }
-}
-
-export function isApiRoutingError(error: unknown): error is ApiRoutingError {
-  return (
-    error instanceof ApiRoutingError ||
-    (error instanceof Error && error.name === 'ApiRoutingError')
-  );
-}
+export { ApiRoutingError, isApiRoutingError, isSessionExpiredError, SessionExpiredError };
 
 const API_BASE = '/api';
 
 async function readErrorDetail(res: Response): Promise<string> {
+  const fallback = res.statusText || `HTTP ${res.status}`;
   const text = await res.text().catch(() => '');
   if (!text) {
-    return res.statusText || `HTTP ${res.status}`;
+    return fallback;
   }
   try {
     const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === 'object' && 'detail' in parsed) {
-      const detail = (parsed as { detail: unknown }).detail;
-      return typeof detail === 'string' ? detail : JSON.stringify(detail);
-    }
+    return extractFastApiErrorDetail(parsed, fallback);
   } catch {
-    return text.slice(0, 200);
+    return extractFastApiErrorDetail(text.slice(0, 200), fallback);
   }
-  return text.slice(0, 200);
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await authFetch(`${API_BASE}${path}`, init);
+  assertApiResponse(res);
   if (!res.ok) {
     const detail = await readErrorDetail(res);
-    throw new ApiRoutingError(`Request failed (${res.status}): ${detail}`, res.status, detail);
+    throw new ApiRoutingError(`Request failed (${res.status}): ${detail}`, {
+      status: res.status,
+      contentType: res.headers.get('content-type') || '',
+      url: res.url,
+    });
   }
   if (res.status === 204) {
     return undefined as T;
@@ -79,7 +69,11 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   if (!contentType.includes('application/json')) {
     throw new ApiRoutingError(
       `Unexpected non-JSON response (${contentType || 'unknown'}) for ${path}`,
-      res.status
+      {
+        status: res.status,
+        contentType,
+        url: res.url,
+      }
     );
   }
   return (await res.json()) as T;
